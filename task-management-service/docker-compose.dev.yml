@@ -1,0 +1,107 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    networks:
+      - task-network
+
+  user-service:
+    build:
+      context: ./backend/user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./backend/user-service:/app
+      - /app/node_modules
+    environment:
+      PORT: 3001
+      MONGODB_URI: mongodb://mongodb:27017/user-service
+      JWT_SECRET: dev_secret_key_here
+      NOTIFICATION_SERVICE_URL: http://notification-service:3003
+    depends_on:
+      - mongodb
+    networks:
+      - task-network
+
+  task-service:
+    build:
+      context: ./backend/task-service
+      dockerfile: Dockerfile
+    container_name: task-service
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./backend/task-service:/app
+      - /app/node_modules
+    environment:
+      PORT: 3002
+      MONGODB_URI: mongodb://mongodb:27017/task-service
+      JWT_SECRET: dev_secret_key_here
+      USER_SERVICE_URL: http://user-service:3001
+      NOTIFICATION_SERVICE_URL: http://notification-service:3003
+    depends_on:
+      - mongodb
+      - user-service
+    networks:
+      - task-network
+
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    ports:
+      - "3003:3003"
+    volumes:
+      - ./backend/notification-service:/app
+      - /app/node_modules
+    environment:
+      PORT: 3003
+      MONGODB_URI: mongodb://mongodb:27017/notification-service
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USER: your_email@gmail.com
+      SMTP_PASS: your_email_password
+      FRONTEND_URL: http://localhost:8080
+    depends_on:
+      - mongodb
+    networks:
+      - task-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+    container_name: frontend
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      NODE_ENV: development
+    depends_on:
+      - user-service
+      - task-service
+      - notification-service
+    networks:
+      - task-network
+
+volumes:
+  mongodb_data:
+
+networks:
+  task-network:
+    driver: bridge

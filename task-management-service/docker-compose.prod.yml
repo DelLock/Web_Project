@@ -1,0 +1,129 @@
+version: '3.8'
+
+services:
+  mongodb-user:
+    image: mongo:6
+    container_name: mongodb-user
+    restart: unless-stopped
+    volumes:
+      - mongodb_user_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    networks:
+      - task-network
+
+  mongodb-task:
+    image: mongo:6
+    container_name: mongodb-task
+    restart: unless-stopped
+    volumes:
+      - mongodb_task_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    networks:
+      - task-network
+
+  mongodb-notification:
+    image: mongo:6
+    container_name: mongodb-notification
+    restart: unless-stopped
+    volumes:
+      - mongodb_notification_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: example
+    networks:
+      - task-network
+
+  user-service:
+    build:
+      context: ./backend/user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      MONGODB_URI: mongodb://mongodb-user:27017/user-service
+      JWT_SECRET: prod_secret_key_here_strong_random_value
+      NOTIFICATION_SERVICE_URL: http://notification-service:3003
+    depends_on:
+      - mongodb-user
+    networks:
+      - task-network
+
+  task-service:
+    build:
+      context: ./backend/task-service
+      dockerfile: Dockerfile
+    container_name: task-service
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      MONGODB_URI: mongodb://mongodb-task:27017/task-service
+      JWT_SECRET: prod_secret_key_here_strong_random_value
+      USER_SERVICE_URL: http://user-service:3001
+      NOTIFICATION_SERVICE_URL: http://notification-service:3003
+    depends_on:
+      - mongodb-task
+      - user-service
+    networks:
+      - task-network
+
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    restart: unless-stopped
+    environment:
+      PORT: 3003
+      MONGODB_URI: mongodb://mongodb-notification:27017/notification-service
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USER: your_prod_email@gmail.com
+      SMTP_PASS: your_prod_email_password
+      FRONTEND_URL: https://your-production-domain.com
+    depends_on:
+      - mongodb-notification
+    networks:
+      - task-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production-final
+    container_name: frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    networks:
+      - task-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - ./certs:/etc/nginx/certs
+    depends_on:
+      - frontend
+      - user-service
+      - task-service
+      - notification-service
+    networks:
+      - task-network
+
+volumes:
+  mongodb_user_data:
+  mongodb_task_data:
+  mongodb_notification_data:
+
+networks:
+  task-network:
+    driver: bridge
