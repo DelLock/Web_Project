@@ -14,32 +14,42 @@
     "socket.io-client": "^4.7.2",
     "vue": "^3.3.8",
     "vue-router": "^4.2.5",
-    "vuex": "^4.1.0"
+    "vuex": "^4.1.0",
+    "vuetify": "^3.5.13"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "~5.0.0",
     "@vue/cli-plugin-eslint": "~5.0.0",
+    "@vue/cli-plugin-router": "~5.0.0",
+    "@vue/cli-plugin-vuex": "~5.0.0",
     "@vue/cli-service": "~5.0.0",
-    "babel-eslint": "^10.1.0",
+    "@babel/eslint-parser": "^7.23.10",
     "eslint": "^8.54.0",
     "eslint-plugin-vue": "^9.18.1",
-    "vue-cli-plugin-vuetify": "~2.5.8",
-    "vuetify": "^2.6.13"
+    "sass": "^1.69.5",
+    "sass-loader": "^13.3.2"
   },
   "eslintConfig": {
-    "root": true,
-    "env": {
-      "node": true
-    },
-    "extends": [
-      "plugin:vue/vue3-essential",
-      "eslint:recommended"
-    ],
-    "parserOptions": {
-      "parser": "babel-eslint"
-    },
-    "rules": {}
+  "root": true,
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2020": true
   },
+  "extends": [
+    "plugin:vue/vue3-essential",
+    "eslint:recommended"
+  ],
+  "parserOptions": {
+    "parser": "@babel/eslint-parser",
+    "requireConfigFile": false,
+    "ecmaVersion": 2020,
+    "sourceType": "module"
+  },
+  "rules": {
+    "vue/multi-word-component-names": "off"
+  }
+},
   "browserslist": [
     "> 1%",
     "last 2 versions",

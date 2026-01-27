@@ -2,11 +2,12 @@ import { createStore } from 'vuex';
 import axios from 'axios';
 import io from 'socket.io-client';
 
-const API_BASE_URL = process.env.NODE_ENV === 'production'
-    ? '/api'
-    : 'http://localhost:8080/api';
-
 let socket = null;
+
+// Создаем экземпляр axios с базовым URL
+const api = axios.create({
+    baseURL: '/api'
+});
 
 export default createStore({
     state: {
@@ -17,79 +18,154 @@ export default createStore({
         socketConnected: false
     },
     mutations: {
-        SET_USER(state, user) {
-            state.user = user;
-        },
-        SET_TOKEN(state, token) {
-            state.token = token;
-            localStorage.setItem('token', token);
-        },
-        CLEAR_AUTH(state) {
-            state.user = null;
-            state.token = null;
-            localStorage.removeItem('token');
-        },
-        SET_TASKS(state, tasks) {
-            state.tasks = tasks;
-        },
-        ADD_TASK(state, task) {
+    SET_USER(state, user) {
+        console.log('Setting user:', user);
+        state.user = user;
+    },
+    SET_TOKEN(state, token) {
+        console.log('Setting token:', token);
+        state.token = token;
+        localStorage.setItem('token', token);
+    },
+    CLEAR_AUTH(state) {
+        console.log('Clearing auth data');
+        state.user = null;
+        state.token = null;
+        state.tasks = [];
+        state.notifications = [];
+        state.socketConnected = false;
+        
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        
+        sessionStorage.clear();
+    },
+    SET_TASKS(state, tasks) {
+        // Убедимся, что это массив
+        state.tasks = Array.isArray(tasks) ? tasks : [];
+    },
+    ADD_TASK(state, task) {
+        // Проверяем, нет ли уже задачи с таким ID
+        const exists = state.tasks.find(t => t._id === task._id);
+        if (!exists) {
             state.tasks.unshift(task);
-        },
-        UPDATE_TASK(state, updatedTask) {
-            const index = state.tasks.findIndex(task => task._id === updatedTask._id);
+        } else {
+            // Если задача уже существует, обновляем ее
+            const index = state.tasks.findIndex(t => t._id === task._id);
             if (index !== -1) {
-                state.tasks.splice(index, 1, updatedTask);
+                state.tasks.splice(index, 1, task);
             }
-        },
-        DELETE_TASK(state, taskId) {
-            state.tasks = state.tasks.filter(task => task._id !== taskId);
-        },
-        SET_NOTIFICATIONS(state, notifications) {
-            state.notifications = notifications;
-        },
-        ADD_NOTIFICATION(state, notification) {
-            state.notifications.unshift(notification);
-        },
-        MARK_NOTIFICATION_READ(state, notificationId) {
-            const notification = state.notifications.find(n => n._id === notificationId);
-            if (notification) {
-                notification.read = true;
-            }
-        },
-        SET_SOCKET_CONNECTED(state, connected) {
-            state.socketConnected = connected;
         }
     },
+    UPDATE_TASK(state, updatedTask) {
+        const index = state.tasks.findIndex(task => task._id === updatedTask._id);
+        if (index !== -1) {
+            state.tasks.splice(index, 1, updatedTask);
+        }
+    },
+    DELETE_TASK(state, taskId) {
+        state.tasks = state.tasks.filter(task => task._id !== taskId);
+    },
+    SET_NOTIFICATIONS(state, notifications) {
+        state.notifications = Array.isArray(notifications) ? notifications : [];
+    },
+    ADD_NOTIFICATION(state, notification) {
+        state.notifications.unshift(notification);
+    },
+    MARK_NOTIFICATION_READ(state, notificationId) {
+        const notification = state.notifications.find(n => n._id === notificationId);
+        if (notification) {
+            notification.read = true;
+        }
+    },
+    SET_SOCKET_CONNECTED(state, connected) {
+        state.socketConnected = connected;
+    }
+},
     actions: {
-        async login({ commit }, credentials) {
-            try {
-                const response = await axios.post(`${API_BASE_URL}/auth/login`, credentials);
-                commit('SET_USER', response.data);
-                commit('SET_TOKEN', response.data.token);
-                return response.data;
-            } catch (error) {
-                throw error.response?.data?.message || 'Login failed';
+    async login({ commit, dispatch }, credentials) {
+        console.log('Attempting login with:', credentials);
+        try {
+            const response = await api.post('/auth/login', credentials);
+            console.log('Login response:', response.data);
+            commit('SET_USER', response.data);
+            commit('SET_TOKEN', response.data.token);
+            
+            // Загружаем профиль пользователя
+            await dispatch('fetchUserProfile');
+            
+            // Настраиваем WebSocket
+            dispatch('setupSocket');
+            
+            return response.data;
+        } catch (error) {
+            console.error('Login API error:', error.response || error);
+            let errorMessage = 'Login failed';
+            
+            if (error.response) {
+                if (error.response.data) {
+                    if (typeof error.response.data === 'string') {
+                        errorMessage = error.response.data;
+                    } else if (error.response.data.message) {
+                        errorMessage = error.response.data.message;
+                    } else if (error.response.data.error) {
+                        errorMessage = error.response.data.error;
+                    }
+                }
+            } else if (error.message) {
+                errorMessage = error.message;
             }
-        },
-        async register({ commit }, userData) {
-            try {
-                const response = await axios.post(`${API_BASE_URL}/auth/register`, userData);
-                commit('SET_USER', response.data);
-                commit('SET_TOKEN', response.data.token);
-                return response.data;
-            } catch (error) {
-                throw error.response?.data?.message || 'Registration failed';
+            
+            throw errorMessage;
+        }
+    },
+    async register({ commit }, userData) {
+        console.log('Attempting registration with:', userData);
+        try {
+            const response = await api.post('/auth/register', userData);
+            console.log('Registration response:', response.data);
+            commit('SET_USER', response.data);
+            commit('SET_TOKEN', response.data.token);
+            return response.data;
+        } catch (error) {
+            console.error('Registration API error:', error.response || error);
+            let errorMessage = 'Registration failed';
+            
+            if (error.response) {
+                // Обработка разных форматов ошибок
+                if (error.response.data) {
+                    if (typeof error.response.data === 'string') {
+                        errorMessage = error.response.data;
+                    } else if (error.response.data.message) {
+                        errorMessage = error.response.data.message;
+                    } else if (error.response.data.error) {
+                        errorMessage = error.response.data.error;
+                    }
+                }
+            } else if (error.message) {
+                errorMessage = error.message;
             }
-        },
+            
+            throw errorMessage;
+        }
+    },
         async logout({ commit }) {
-            commit('CLEAR_AUTH');
-            if (socket) {
-                socket.disconnect();
-            }
-        },
+        commit('CLEAR_AUTH');
+        commit('SET_TASKS', []);
+        commit('SET_NOTIFICATIONS', []);
+        commit('SET_SOCKET_CONNECTED', false);
+        
+        if (socket) {
+            socket.disconnect();
+            socket = null;
+        }
+        
+        return Promise.resolve();
+    },
         async fetchUserProfile({ commit, state }) {
             try {
-                const response = await axios.get(`${API_BASE_URL}/users/profile`, {
+                // Добавляем токен в заголовок
+                const response = await api.get('/users/profile', {
                     headers: {
                         Authorization: `Bearer ${state.token}`
                     }
@@ -102,34 +178,37 @@ export default createStore({
             }
         },
         async fetchTasks({ commit, state }) {
-            try {
-                const response = await axios.get(`${API_BASE_URL}/tasks`, {
-                    headers: {
-                        Authorization: `Bearer ${state.token}`
-                    }
-                });
-                commit('SET_TASKS', response.data);
-                return response.data;
-            } catch (error) {
-                throw error.response?.data?.message || 'Failed to fetch tasks';
+      try {
+        const response = await api.get('/tasks', {
+            headers: {
+                Authorization: `Bearer ${state.token}`
             }
-        },
+        });
+        
+        commit('SET_TASKS', response.data);
+        return response.data;
+      } catch (error) {
+        throw error.response?.data?.message || 'Failed to fetch tasks';
+      }
+    },
         async createTask({ commit, state }, taskData) {
-            try {
-                const response = await axios.post(`${API_BASE_URL}/tasks`, taskData, {
-                    headers: {
-                        Authorization: `Bearer ${state.token}`
-                    }
-                });
-                commit('ADD_TASK', response.data);
-                return response.data;
-            } catch (error) {
-                throw error.response?.data?.message || 'Failed to create task';
+      try {
+        const response = await api.post('/tasks', taskData, {
+            headers: {
+                Authorization: `Bearer ${state.token}`
             }
-        },
+        });
+        
+        // ВАЖНО: Проверяем, нет ли уже такой задачи в массиве
+        commit('ADD_TASK', response.data);
+        return response.data;
+      } catch (error) {
+        throw error.response?.data?.message || 'Failed to create task';
+      }
+    },
         async updateTask({ commit, state }, { id, data }) {
             try {
-                const response = await axios.put(`${API_BASE_URL}/tasks/${id}`, data, {
+                const response = await api.put(`/tasks/${id}`, data, {
                     headers: {
                         Authorization: `Bearer ${state.token}`
                     }
@@ -142,7 +221,7 @@ export default createStore({
         },
         async deleteTask({ commit, state }, id) {
             try {
-                await axios.delete(`${API_BASE_URL}/tasks/${id}`, {
+                await api.delete(`/tasks/${id}`, {
                     headers: {
                         Authorization: `Bearer ${state.token}`
                     }
@@ -154,7 +233,7 @@ export default createStore({
         },
         async fetchNotifications({ commit, state }) {
             try {
-                const response = await axios.get(`${API_BASE_URL}/notifications`, {
+                const response = await api.get('/notifications', {
                     params: { userId: state.user?._id },
                     headers: {
                         Authorization: `Bearer ${state.token}`
@@ -168,8 +247,8 @@ export default createStore({
         },
         async markNotificationRead({ commit, state }, notificationId) {
             try {
-                await axios.patch(
-                    `${API_BASE_URL}/notifications/${notificationId}/read`,
+                await api.patch(
+                    `/notifications/${notificationId}/read`,
                     { userId: state.user?._id },
                     {
                         headers: {
@@ -185,15 +264,12 @@ export default createStore({
         setupSocket({ commit, state }) {
             if (!state.token || !state.user) return;
 
-            const NOTIFICATION_SERVICE_URL = process.env.NODE_ENV === 'production'
-                ? window.location.origin
-                : 'http://localhost:3003';
-
-            socket = io(NOTIFICATION_SERVICE_URL, {
+            socket = io('http://localhost:8080', {
+                path: '/socket.io',
                 auth: {
                     token: state.token
                 },
-                transports: ['websocket']
+                transports: ['websocket', 'polling']
             });
 
             socket.on('connect', () => {
@@ -226,8 +302,10 @@ export default createStore({
     modules: {
     },
     getters: {
-        isAuthenticated: state => !!state.token,
-        unreadNotificationsCount: state =>
-            state.notifications.filter(notification => !notification.read).length
+    isAuthenticated: state => !!state.token,
+    unreadNotificationsCount: state => {
+      if (!state.notifications || !Array.isArray(state.notifications)) return 0;
+      return state.notifications.filter(notification => !notification.read).length;
     }
+}
 });

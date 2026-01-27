@@ -1,7 +1,7 @@
 const nodemailer = require('nodemailer');
 const config = require('../config');
 
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: config.smtpHost,
   port: config.smtpPort,
   secure: false,

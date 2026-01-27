@@ -1,40 +1,76 @@
 <template>
   <v-app>
-    <v-app-bar app color="primary" dark>
-      <v-toolbar-title>
-        <router-link to="/" class="white--text text-decoration-none">
+    <v-app-bar color="primary" density="compact">
+      <v-app-bar-title>
+        <router-link to="/" class="text-white text-decoration-none">
           Task Management Service
         </router-link>
-      </v-toolbar-title>
+      </v-app-bar-title>
       
       <v-spacer></v-spacer>
       
-      <v-btn v-if="!isAuthenticated" to="/login" text>Login</v-btn>
-      <v-btn v-if="!isAuthenticated" to="/register" text>Register</v-btn>
+      <template v-if="!isAuthenticated">
+        <v-btn to="/login" variant="text" class="text-white">Login</v-btn>
+        <v-btn to="/register" variant="text" class="text-white">Register</v-btn>
+      </template>
       
-      <v-menu v-if="isAuthenticated" offset-y>
-        <template v-slot:activator="{ on, attrs }">
-          <v-btn icon v-bind="attrs" v-on="on">
-            <v-icon>mdi-account-circle</v-icon>
-          </v-btn>
-        </template>
-        <v-list>
-          <v-list-item to="/profile">
-            <v-list-item-title>Profile</v-list-item-title>
-          </v-list-item>
-          <v-list-item @click="logout">
-            <v-list-item-title>Logout</v-list-item-title>
-          </v-list-item>
-        </v-list>
-      </v-menu>
+      <template v-else>
+        <v-btn to="/tasks/create" variant="text" class="text-white mr-2">Create Task</v-btn>
+        
+        <!-- Уведомления -->
+        <v-menu>
+          <template v-slot:activator="{ props }">
+            <v-btn icon v-bind="props" class="text-white mr-2">
+              <v-badge v-if="unreadNotificationsCount > 0" color="red" :content="unreadNotificationsCount" dot>
+                <v-icon>mdi-bell</v-icon>
+              </v-badge>
+              <v-icon v-else>mdi-bell-outline</v-icon>
+            </v-btn>
+          </template>
+          <v-list>
+            <v-list-item to="/notifications">
+              <v-list-item-title>View All Notifications</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-menu>
+        
+        <!-- Меню пользователя -->
+        <v-menu>
+          <template v-slot:activator="{ props }">
+            <v-btn variant="text" v-bind="props" class="text-white">
+              <v-icon left>mdi-account-circle</v-icon>
+              {{ user?.username }}
+            </v-btn>
+          </template>
+          <v-list>
+            <v-list-item to="/profile">
+              <v-list-item-icon>
+                <v-icon>mdi-account</v-icon>
+              </v-list-item-icon>
+              <v-list-item-title>Profile</v-list-item-title>
+            </v-list-item>
+            <v-divider></v-divider>
+            <v-list-item @click="handleLogout">
+              <v-list-item-icon>
+                <v-icon>mdi-logout</v-icon>
+              </v-list-item-icon>
+              <v-list-item-title>Logout</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-menu>
+      </template>
     </v-app-bar>
     
     <v-main>
-      <router-view />
+      <v-container fluid>
+        <router-view />
+      </v-container>
     </v-main>
     
     <v-footer app>
-      <span>&copy; {{ new Date().getFullYear() }} Task Management Service</span>
+      <v-col class="text-center">
+        &copy; {{ new Date().getFullYear() }} Task Management Service
+      </v-col>
     </v-footer>
     
     <v-snackbar
@@ -43,8 +79,11 @@
       timeout="3000"
     >
       {{ snackbar.text }}
-      <template v-slot:action="{ attrs }">
-        <v-btn text v-bind="attrs" @click="snackbar.show = false">
+      <template v-slot:actions>
+        <v-btn
+          variant="text"
+          @click="snackbar.show = false"
+        >
           Close
         </v-btn>
       </template>
@@ -67,10 +106,31 @@ export default {
   },
   computed: {
     ...mapState(['user', 'token']),
-    ...mapGetters(['isAuthenticated'])
+    ...mapGetters(['isAuthenticated', 'unreadNotificationsCount'])
   },
   methods: {
-    ...mapActions(['logout', 'fetchUserProfile']),
+    ...mapActions(['logout']),
+    async handleLogout() {
+      try {
+        // Сначала перенаправляем на логин
+        this.$router.push('/login');
+        
+        // Затем делаем logout
+        await this.logout();
+        
+        // Показываем сообщение
+        this.showSnackbar('Successfully logged out', 'success');
+        
+        // Принудительно перезагружаем страницу для полного сброса состояния
+        setTimeout(() => {
+          window.location.reload();
+        }, 500);
+        
+      } catch (error) {
+        console.error('Logout error:', error);
+        this.showSnackbar('Logout failed', 'error');
+      }
+    },
     showSnackbar(text, color = 'success') {
       this.snackbar.text = text;
       this.snackbar.color = color;
@@ -80,7 +140,7 @@ export default {
   async created() {
     if (this.token) {
       try {
-        await this.fetchUserProfile();
+        await this.$store.dispatch('fetchUserProfile');
         this.$store.dispatch('setupSocket');
       } catch (error) {
         console.error('Failed to fetch user profile:', error);
@@ -97,15 +157,18 @@ export default {
       }
     };
   },
-  beforeDestroy() {
+  beforeUnmount() {
     this.$store.dispatch('disconnectSocket');
   }
 };
 </script>
 
 <style scoped>
-.router-link {
+.text-decoration-none {
   text-decoration: none;
-  color: white;
+}
+
+.text-white {
+  color: white !important;
 }
 </style>

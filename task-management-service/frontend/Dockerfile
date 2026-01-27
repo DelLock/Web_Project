@@ -1,34 +1,42 @@
-
+# Development stage
 FROM node:18-alpine as development
 
 WORKDIR /app
 
+# Copy package files
 COPY package*.json ./
 
-RUN npm install
+# Install dependencies with legacy peer deps to handle version conflicts
+RUN npm install --legacy-peer-deps
 
+# Copy source code
 COPY . .
 
+# Create babel config file
+RUN echo 'module.exports = { presets: ["@vue/cli-plugin-babel/preset"] };' > babel.config.js
+
+# Expose port
 EXPOSE 8080
 
+# Start development server
 CMD ["npm", "run", "serve"]
 
-FROM node:18-alpine as production
+# Production build stage
+FROM node:18-alpine as production-build
 
 WORKDIR /app
 
 COPY package*.json ./
-
-RUN npm install --production
+RUN npm ci --only=production --legacy-peer-deps
 
 COPY . .
-
+RUN echo 'module.exports = { presets: ["@vue/cli-plugin-babel/preset"] };' > babel.config.js
 RUN npm run build
 
-# Serve static files with Nginx
+# Production serve stage
 FROM nginx:alpine as production-final
 
-COPY --from=production /app/dist /usr/share/nginx/html/app
+COPY --from=production-build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80

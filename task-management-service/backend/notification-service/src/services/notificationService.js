@@ -1,10 +1,11 @@
 const Notification = require('../models/Notification');
 const emailService = require('./emailService');
-const io = require('../events/socket');
+const { getIo } = require('../events/socket'); // Исправленный импорт
 
 const createNotification = async (notificationData) => {
   const notification = await Notification.create(notificationData);
   
+  const io = getIo();
   io.to(`user_${notificationData.userId}`).emit('new_notification', notification);
   
   if (['task_created', 'task_completed', 'deadline_approaching'].includes(notificationData.type)) {

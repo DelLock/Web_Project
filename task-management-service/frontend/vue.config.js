@@ -1,10 +1,17 @@
-module.exports = {
+const { defineConfig } = require('@vue/cli-service');
+
+module.exports = defineConfig({
+  transpileDependencies: true,
+  lintOnSave: false,
   devServer: {
+    port: 8080,
     proxy: {
-      '^/api': {
+      '^/api/auth': {
         target: 'http://user-service:3001',
         changeOrigin: true,
-        pathRewrite: { '^/api/auth': '/api/auth' }
+        pathRewrite: {
+          '^/api/auth': '/api/auth'
+        }
       },
       '^/api/users': {
         target: 'http://user-service:3001',
@@ -21,4 +28,4 @@ module.exports = {
     }
   },
   publicPath: process.env.NODE_ENV === 'production' ? '/app/' : '/'
-};
+});

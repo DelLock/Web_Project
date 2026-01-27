@@ -7,18 +7,36 @@ const getTasksByUser = async (userId) => {
 };
 
 const createTask = async (taskData) => {
-    const task = await Task.create(taskData);
+    console.log('Creating task with data:', taskData);
+    
+    // Валидация обязательных полей
+    if (!taskData.title || taskData.title.trim() === '') {
+        throw new Error('Title is required');
+    }
+    
+    // Очистка данных
+    const task = new Task({
+        title: taskData.title.trim(),
+        description: taskData.description ? taskData.description.trim() : '',
+        status: taskData.status || 'todo',
+        priority: taskData.priority || 'medium',
+        dueDate: taskData.dueDate || null,
+        userId: taskData.userId
+    });
+    
+    const savedTask = await task.save();
+    console.log('Task created successfully:', savedTask);
 
     // Notify user about new task if due date is set
-    if (task.dueDate) {
+    if (savedTask.dueDate) {
         try {
             await axios.post(`${config.notificationServiceUrl}/api/notifications`, {
-                userId: task.userId,
+                userId: savedTask.userId,
                 type: 'task_created',
-                message: `New task created: ${task.title}`,
+                message: `New task created: ${savedTask.title}`,
                 data: {
-                    taskId: task._id,
-                    dueDate: task.dueDate
+                    taskId: savedTask._id,
+                    dueDate: savedTask.dueDate
                 }
             });
         } catch (error) {
@@ -26,7 +44,7 @@ const createTask = async (taskData) => {
         }
     }
 
-    return task;
+    return savedTask;
 };
 
 const updateTask = async (taskId, updateData, userId) => {

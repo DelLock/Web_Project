@@ -13,13 +13,7 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: true,
     lowercase: true,
-    trim: true,
-    validate: {
-      validator: function(v) {
-        return /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(v);
-      },
-      message: props => `${props.value} is not a valid email address!`
-    }
+    trim: true
   },
   password: {
     type: String,
@@ -35,6 +29,10 @@ const userSchema = new mongoose.Schema({
     default: Date.now
   }
 });
+
+// Убедимся, что индексы созданы
+userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ username: 1 }, { unique: true });
 
 userSchema.pre('save', function(next) {
   this.updatedAt = Date.now();

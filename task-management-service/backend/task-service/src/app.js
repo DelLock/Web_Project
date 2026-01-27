@@ -6,7 +6,10 @@ const taskRoutes = require('./routes/taskRoutes');
 
 const app = express();
 
-app.use(cors());
+app.use(cors({
+  origin: ['http://localhost:8080', 'http://frontend:8080'],
+  credentials: true
+}));
 app.use(express.json());
 
 mongoose.connect(config.mongoUri)
