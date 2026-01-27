@@ -23,16 +23,27 @@ Node.js (v14 or higher) for development
 Git for version control
 
 Method 1: Docker Compose (Recommended)
+
 Clone the repository
+
 ///
+
 git clone https://github.com/yourusername/task-management-system.git
+
 cd task-management-system
+
+///
+
 Start all services
+
 ///
-///
+
 docker-compose up -d
+
 ///
+
 Access the application
+
 Frontend: http://localhost:8080
 
 User Service API: http://localhost:3001
